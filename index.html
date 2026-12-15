@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DIS live console</title>
+<meta name="claude:search" content="A live DIS (IEEE 1278.1) exercise console for the x3dgo gateway: a 3D and plan view of air, surface and land entities driven by real DIS 7 Entity State, Fire, Detonation and Remove Entity octets, with dead reckoning, a PDU inspector, a thin-link model comparing per-entity coalescing with a plain forwarder, a flood-defence model and replay. Also called a tactical display, sim console or COP viewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e9eeec,#0c1719);--panel:light-dark(#ffffff,#122225);--line:light-dark(#cfd9d6,#22383c);--ink:light-dark(#0c1719,#e4eeeb);--mute:light-dark(#4f6662,#8fa6a1);
+--blue:light-dark(#1769d1,#5aa9ff);--red:light-dark(#c8283a,#ff5d66);--green:light-dark(#11865a,#3ccf91);--grey:light-dark(#6d7775,#b9c3c1);--hi:light-dark(#0c1719,#ffffff);--sea:light-dark(#d5e1df,#0a1416)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.1}
+h1{font-size:clamp(22px,3vw,30px);font-weight:700}
+h2{font-size:clamp(24px,3.4vw,38px);font-weight:700;max-width:22ch}
+h3{font-size:15px;font-weight:600}
+button,select,input{font:inherit;color:inherit}
+button,select{min-height:40px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:0 12px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+code,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:13px}
+header{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+header .sub{color:var(--mute);font-size:14px}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-inline-start:auto}
+#clock{font-variant-numeric:tabular-nums;min-width:7ch;text-align:end}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:0;align-items:start}
+#view{position:sticky;top:0;height:calc(100vh - 66px);min-height:420px;background:var(--sea);overflow:hidden;border-inline-end:1px solid var(--line);touch-action:none}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}#view{position:relative;height:68vh}}
+#view canvas{display:block;width:100%;height:100%;position:absolute;inset:0}
+#plan{display:none}
+#view.planmode #plan{display:block}#view.planmode #gl{display:none}
+.ov{position:absolute;pointer-events:none;font-size:12px;white-space:nowrap;transform:translate(-50%,-140%);padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--bg) 78%,transparent);border:1px solid var(--line)}
+.ov.sel{font-weight:600;border-color:var(--ink)}
+.ring{transform:translate(-50%,-50%);background:none;border:0;color:var(--mute)}
+#hud{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+#hud div{pointer-events:auto;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+#hud b{display:block;font-size:20px;font-variant-numeric:tabular-nums;line-height:1.1}
+#hud span{font-size:12px;color:var(--mute)}
+#viewctl{position:absolute;top:12px;left:12px;display:flex;gap:6px;flex-wrap:wrap}
+#replaybar{position:absolute;top:12px;right:12px;left:auto;display:none;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+#replaybar.on{display:flex}
+#replaybar input{width:180px}
+aside{display:flex;flex-direction:column;background:var(--panel)}
+.pan{padding:14px 16px;border-bottom:1px solid var(--line)}
+.pan h3{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}
+.pan h3 small{font-weight:400;color:var(--mute)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:13px}
+.kv dt{color:var(--mute)}.kv dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#hex{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:1px 0;margin-top:10px;font-family:"IBM Plex Mono",monospace;font-size:11.5px;text-align:center}
+#hex span{padding:1px 0;border-radius:2px;cursor:default}
+#hex span.f{background:color-mix(in srgb,var(--blue) 26%,transparent)}
+#field{min-height:2.6em;font-size:13px;color:var(--mute);margin-top:6px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.row label{font-size:13px;color:var(--mute);min-width:7.5em}
+.row input[type=range]{flex:1;min-width:120px;accent-color:var(--blue);height:32px}
+.row output{font-variant-numeric:tabular-nums;min-width:5.5em;text-align:end;font-size:13px}
+#chart{width:100%;height:120px;display:block;margin-top:6px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.duo div{border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.duo b{display:block;font-size:22px;font-variant-numeric:tabular-nums;line-height:1.15}
+.duo span{font-size:12px;color:var(--mute)}
+.duo .x b{color:var(--blue)}.duo .n b{color:var(--red)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:start;padding:4px 6px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--mute)}
+td.r,th.r{text-align:end}
+.bars div{display:grid;grid-template-columns:8.5em minmax(0,1fr) 5em;gap:8px;align-items:center;font-size:12.5px;margin:3px 0}
+.bars i{display:block;height:10px;border-radius:2px;background:var(--red)}
+.bars em{font-style:normal;text-align:end;font-variant-numeric:tabular-nums}
+#log{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto;font-size:13px}
+#log li{display:grid;grid-template-columns:5.5em 8.5em minmax(0,1fr);gap:8px;padding:3px 0;border-bottom:1px solid var(--line)}
+#log time{color:var(--mute);font-variant-numeric:tabular-nums}
+.band{padding:28px 16px;border-top:1px solid var(--line)}
+.band>div{max-width:1240px;margin:0 auto}
+.lead{font-size:17px;max-width:70ch;margin:12px 0 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px;margin-top:22px}
+.cap td:first-child{font-weight:500;width:34%}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:18px}
+.big div{border-top:3px solid var(--ink);padding-top:8px}
+.big b{display:block;font-size:30px;line-height:1.05;font-variant-numeric:tabular-nums}
+.big span{font-size:13px;color:var(--mute)}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;overflow-x:auto;margin:8px 0}
+.copy{min-height:32px;font-size:13px;float:inline-end}
+.limits{border:1px solid var(--line);border-inline-start:4px solid var(--red);border-radius:6px;padding:12px 14px;background:var(--panel)}
+.limits ul{margin:6px 0 0;padding-inline-start:20px}
+#gwbar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+#gwbar label{font-size:13px;color:var(--mute)}
+#gwurl{flex:1 1 22em;min-height:40px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--bg);font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:13px}
+#gwnote{flex-basis:100%;font-size:13.5px;margin:0;padding:8px 12px;border:1px solid var(--line);border-inline-start:4px solid var(--blue);border-radius:6px;background:var(--bg)}
+#gwnote.bad{border-inline-start-color:var(--red)}
+#gwnote code{font-size:12.5px}
+#gwnote[hidden]{display:none}
+.pill.off i{background:var(--red)}.pill.wait i{background:var(--grey)}
+footer{padding:18px 16px;color:var(--mute);font-size:13px;border-top:1px solid var(--line)}
+.f1{color:var(--blue)}.f2{color:var(--red)}.f3{color:var(--green)}.f0{color:var(--grey)}
+@media(max-width:600px){#hud b{font-size:16px}#log li{grid-template-columns:4.5em minmax(0,1fr)}#log li span:nth-child(2){display:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>DIS live console</h1><div class="sub">x3dgo gateway · IEEE 1278.1 DIS 7 octets · dead reckoning in the browser</div></div>
+  <span class="pill" id="mode"><i></i><span>Simulated exercise, in this page</span></span>
+  <div class="ctl">
+    <span class="mono" id="clock">00:00</span>
+    <button id="play" aria-pressed="false" title="Pause or resume">Pause</button>
+    <select id="speed" aria-label="Simulation speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
+    <button id="rewind" title="Replay the last 30 seconds the browser received">Replay last 30 s</button>
+  </div>
+</header>
+<form id="gwbar" autocomplete="off">
+  <label for="gwurl">Live gateway</label>
+  <input id="gwurl" name="gw" spellcheck="false" placeholder="wss://gateway.example.org/ws  or  localhost:8080" aria-describedby="gwnote">
+  <button id="gwgo" type="submit">Connect</button>
+  <button id="simbtn" type="button" hidden>Back to simulator</button>
+  <p id="gwnote" hidden></p>
+</form>
+<main>
+  <section id="view" aria-label="Exercise view">
+    <canvas id="gl"></canvas><canvas id="plan"></canvas>
+    <div id="labels"></div>
+    <div id="viewctl">
+      <button id="v3d" aria-pressed="true">3D</button><button id="v2d" aria-pressed="false">Plan</button>
+      <button id="ghost" aria-pressed="true" title="Show where a plain forwarder's browser thinks each entity is">Plain-forwarder ghosts</button>
+    </div>
+    <div id="replaybar"><span>Replay</span><input id="scrub" type="range" min="0" max="30" step="0.1" value="0" aria-label="Replay time"><output id="scrubo" class="mono">-30.0 s</output><button id="live">Back to live</button></div>
+    <div id="hud">
+      <div><b id="hEnt">0</b><span>entities live</span></div>
+      <div><b id="hPdu">0</b><span>PDUs/s offered</span></div>
+      <div><b id="hKbps">0</b><span>kbit/s offered</span></div>
+      <div><b id="hUse">0%</b><span>link to browser busy</span></div>
+      <div><b id="hErr">0 m</b><span>p95 position error</span></div>
+    </div>
+  </section>
+  <aside>
+    <div class="pan" id="selpan">
+      <h3>Selected entity <small id="selhint">click one in the view</small></h3>
+      <dl class="kv" id="selkv"></dl>
+      <div id="hex" aria-label="Entity State PDU octets"></div>
+      <div id="field">Hover an octet to see its field.</div>
+    </div>
+    <div class="pan">
+      <h3>Link to this browser <small id="linkrate"></small></h3>
+      <div class="row"><label for="link">Link</label><select id="link">
+        <option value="100000000">LAN, 100 Mbit/s</option><option value="2000000">WAN, 2 Mbit/s</option><option value="128000">Radio, 128 kbit/s</option>
+        <option value="64000" selected>Radio, 64 kbit/s</option><option value="32000">Degraded, 32 kbit/s</option></select></div>
+      <div class="row"><label for="lat">Latency</label><input id="lat" type="range" min="0" max="1200" step="10" value="250"><output id="lato">250 ms</output></div>
+      <div class="row"><label for="loss">UDP loss</label><input id="loss" type="range" min="0" max="30" step="1" value="2"><output id="losso">2%</output></div>
+      <div class="row"><label for="size">Exercise</label><select id="size"><option value="40">40 entities</option><option value="150" selected>150 entities</option><option value="400">400 entities</option></select></div>
+      <div class="duo"><div class="x"><b id="xErr">0 m</b><span>x3dgo: newest state per entity</span></div><div class="n"><b id="nErr">0 m</b><span>plain forwarder: every PDU in order</span></div></div>
+      <svg id="chart" role="img" aria-label="p95 position error over the last minute"></svg>
+      <div class="kv" style="margin-top:6px"><dt>Coalesced</dt><dd id="coal">0</dd><dt>Plain queue</dt><dd id="nq">0 PDUs</dd><dt>Events queued</dt><dd id="evq">0</dd></div>
+    </div>
+    <div class="pan">
+      <h3>Gateway defences <small>per sending host</small></h3>
+      <div class="row"><button id="rogue" aria-pressed="false">Rogue host floods 20,000 datagrams/s</button></div>
+      <div class="row"><button id="guard" aria-pressed="true">Per-host limit on</button><input id="rate" type="range" min="50" max="5000" step="50" value="500" aria-label="Per-host datagrams per second"><output id="rateo">500/s</output></div>
+      <div class="row"><button id="exf" aria-pressed="false">Exercise filter: off</button><button id="rex" aria-pressed="false">Rogue on exercise 9</button></div>
+      <table><thead><tr><th>Host</th><th class="r">Datagrams</th><th class="r">Accepted</th><th class="r">Dropped</th></tr></thead><tbody id="src"></tbody></table>
+      <div class="bars" id="rej" style="margin-top:8px"></div>
+    </div>
+  </aside>
+</main>
+<section class="band" aria-label="PDU log"><div>
+  <h3>Event PDUs as the browser received them</h3><p style="margin:2px 0 8px;color:var(--mute);font-size:14px">Fire, Detonation and Remove Entity are queued in order and never coalesced.</p>
+  <ul id="log"></ul>
+</div></section>
+<section class="band" id="brief"><div>
+  <h2>One static binary puts a live DIS exercise in any browser, and keeps it fresh on a thin link.</h2>
+  <p class="lead">Browsers cannot open UDP sockets. <code>x3dgo disgw</code> joins the DIS channels, checks every PDU, keeps the newest Entity State per entity and streams the exercise over a WebSocket to X3D viewers (x3d.wgpu, X_ITE). The view above runs the same delivery rules in this page; served by the gateway at <code>/console</code>, or pointed at a gateway with the <em>Live gateway</em> bar, the same page shows a real exercise.</p>
+  <div class="big" id="figs"></div>
+  <div class="cols">
+    <div>
+      <h3>What it does, and the evidence</h3>
+      <table class="cap"><tbody id="caps"></tbody></table>
+    </div>
+    <div>
+      <h3>Run it against a live exercise</h3>
+      <p style="margin:6px 0 0;color:var(--mute);font-size:14px">Linux, macOS and Windows, amd64 and arm64; no runtime to install.</p>
+      <button class="copy" data-copy="run">Copy</button>
+      <pre id="run"><code>x3dgo disgw -listen 239.1.2.3:3000 -http 0.0.0.0:8080 \
+  -exercise 1 -source-rate 5000 -max-entities 20000 \
+  -origin YOUR-NAME.github.io     # let this page connect from GitHub Pages
+# open http://gateway:8080/console, or from an https copy of this page
+# connect to wss://gateway.example.org/ws behind a TLS proxy or tunnel
+# Prometheus: /metrics   senders: /sources   health: /healthz</code></pre>
+      <button class="copy" data-copy="sim">Copy</button>
+      <pre id="sim"><code>x3dgo dissim -to 239.1.2.3:3000 -n 200 -hz 5     # synthetic exercise
+x3dgo disgw -record ex.x3dgodis ...                 # record
+x3dgo replay -to 239.1.2.3:3000 ex.x3dgodis         # play back</code></pre>
+      <h3 style="margin-top:18px">Standards it follows</h3>
+      <ul style="margin:6px 0 0;padding-inline-start:20px;font-size:14px">
+        <li>IEEE 1278.1-2012 (DIS 7): header, Entity State, Remove Entity, Fire, Detonation; PDU bundling; DIS 5 to 7 accepted</li>
+        <li>ISO/IEC 19775-1 (X3D 4) DIS component: the channel rules of x3d.wgpu's DIS runtime</li>
+        <li>RFC 6455 WebSocket, with an origin allow-list</li>
+      </ul>
+    </div>
+  </div>
+  <div class="limits" style="margin-top:24px">
+    <h3>Status and limits</h3>
+    <ul>
+      <li>A working prototype with tests and measurements, not an accredited product. It holds no security accreditation and has not been through verification, validation and accreditation (VV&amp;A) or a formal interoperability event.</li>
+      <li>Decodes Entity State, Remove Entity, Fire and Detonation; every other PDU type is checked and forwarded unparsed. No HLA.</li>
+      <li>The numbers above were measured on one 4-core cloud container over loopback; a deployment should be measured on its own network.</li>
+      <li>The exercise in this page is synthetic. Entity names, positions and enumerations are invented.</li>
+      <li>Live mode connects only to the gateway named in the bar; the page sends no exercise data anywhere else and has no sign-in. Anyone who can reach the gateway can watch the exercise, so keep it on a network or behind a proxy you control.</li>
+    </ul>
+  </div>
+</div></section>
+<footer>x3dgo is BSD-3-Clause. The DIS octets on this page are built by the page's own encoder and were checked against the gateway's Go codec, which re-encodes them octet for octet.</footer>
+<script src="vendor/three.min.js"></script>
+<script>window.THREE || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
+<script>
+/*codec-start*/
+// DIS 7 (IEEE 1278.1-2012) octets: Entity State (144), Remove Entity (28), Fire (96), Detonation (104).
+const DIS = (() => {
+  const T = { ES: 1, FIRE: 2, DET: 3, REMOVE: 12 }, FAM = { 1: 1, 2: 2, 3: 2, 12: 5 };
+  const NAMES = { 1: 'Entity State', 2: 'Fire', 3: 'Detonation', 12: 'Remove Entity' };
+  const stamp = s => ((Math.floor(((s % 3600) + 3600) % 3600 / 3600 * 2147483648) & 0x7fffffff) << 1 >>> 0); // relative, LSB 0
+  const unstamp = v => (v >>> 1) * 3600 / 2147483648;
+  function header(dv, type, ex, t, len) {
+    dv.setUint8(0, 7); dv.setUint8(1, ex); dv.setUint8(2, type); dv.setUint8(3, FAM[type]);
+    dv.setUint32(4, stamp(t)); dv.setUint16(8, len); dv.setUint8(10, 0); dv.setUint8(11, 0);
+  }
+  const id = (dv, o, e) => { dv.setUint16(o, e[0]); dv.setUint16(o + 2, e[1]); dv.setUint16(o + 4, e[2]); };
+  const v3f = (dv, o, v) => { dv.setFloat32(o, v[0]); dv.setFloat32(o + 4, v[1]); dv.setFloat32(o + 8, v[2]); };
+  const v3d = (dv, o, v) => { dv.setFloat64(o, v[0]); dv.setFloat64(o + 8, v[1]); dv.setFloat64(o + 16, v[2]); };
+  const rid = (dv, o) => [dv.getUint16(o), dv.getUint16(o + 2), dv.getUint16(o + 4)];
+  const r3f = (dv, o) => [dv.getFloat32(o), dv.getFloat32(o + 4), dv.getFloat32(o + 8)];
+  const r3d = (dv, o) => [dv.getFloat64(o), dv.getFloat64(o + 8), dv.getFloat64(o + 16)];
+  function entityState(e) {
+    const b = new Uint8Array(144), dv = new DataView(b.buffer);
+    header(dv, T.ES, e.exercise, e.t, 144);
+    id(dv, 12, e.id); dv.setUint8(18, e.force); dv.setUint8(19, 0);
+    const ty = e.type; // kind, domain, country, category, subcategory, specific, extra
+    dv.setUint8(20, ty[0]); dv.setUint8(21, ty[1]); dv.setUint16(22, ty[2]); dv.setUint8(24, ty[3]); dv.setUint8(25, ty[4]); dv.setUint8(26, ty[5]); dv.setUint8(27, ty[6]);
+    v3f(dv, 36, e.vel); v3d(dv, 48, e.pos); v3f(dv, 72, e.ori);
+    dv.setUint32(84, e.appearance || 0);
+    dv.setUint8(88, e.drm); v3f(dv, 104, e.acc || [0, 0, 0]); v3f(dv, 116, e.angvel || [0, 0, 0]);
+    dv.setUint8(128, 1); // ASCII
+    for (let i = 0; i < 11; i++) dv.setUint8(129 + i, i < e.marking.length ? e.marking.charCodeAt(i) & 0x7f : 0);
+    dv.setUint32(140, 0);
+    return b;
+  }
+  function remove(ex, t, origin, target, req) {
+    const b = new Uint8Array(28), dv = new DataView(b.buffer);
+    header(dv, T.REMOVE, ex, t, 28); id(dv, 12, origin); id(dv, 18, target); dv.setUint32(24, req >>> 0);
+    return b;
+  }
+  function fire(f) {
+    const b = new Uint8Array(96), dv = new DataView(b.buffer);
+    header(dv, T.FIRE, f.exercise, f.t, 96);
+    id(dv, 12, f.firing); id(dv, 18, f.target); id(dv, 24, f.munition); id(dv, 30, f.event);
+    dv.setUint32(36, 0); v3d(dv, 40, f.pos);
+    const m = f.munitionType; dv.setUint8(64, m[0]); dv.setUint8(65, m[1]); dv.setUint16(66, m[2]); dv.setUint8(68, m[3]); dv.setUint8(69, m[4]); dv.setUint8(70, m[5]); dv.setUint8(71, m[6]);
+    dv.setUint16(72, 0); dv.setUint16(74, 0); dv.setUint16(76, 1); dv.setUint16(78, 0);
+    v3f(dv, 80, f.vel); dv.setFloat32(92, f.range);
+    return b;
+  }
+  function detonation(d) {
+    const b = new Uint8Array(104), dv = new DataView(b.buffer);
+    header(dv, T.DET, d.exercise, d.t, 104);
+    id(dv, 12, d.firing); id(dv, 18, d.target); id(dv, 24, d.munition); id(dv, 30, d.event);
+    v3f(dv, 36, d.vel); v3d(dv, 48, d.pos);
+    const m = d.munitionType; dv.setUint8(72, m[0]); dv.setUint8(73, m[1]); dv.setUint16(74, m[2]); dv.setUint8(76, m[3]); dv.setUint8(77, m[4]); dv.setUint8(78, m[5]); dv.setUint8(79, m[6]);
+    dv.setUint16(80, 0); dv.setUint16(82, 0); dv.setUint16(84, 1); dv.setUint16(86, 0);
+    v3f(dv, 88, [0, 0, 0]); dv.setUint8(100, d.result); dv.setUint8(101, 0);
+    return b;
+  }
+  // check is the gateway's admission test: a whole header, DIS 5 to 7, a length field equal to the octets.
+  function check(b) {
+    if (b.length < 12) return 'truncated';
+    if (b[0] < 5 || b[0] > 7) return 'version';
+    if (((b[8] << 8) | b[9]) !== b.length) return 'length';
+    return '';
+  }
+  // key is what the gateway coalesces on; for Remove Entity, the entity removed.
+  function key(b) {
+    if (b[2] === T.ES) return b[1] + ':' + rid(new DataView(b.buffer, b.byteOffset), 12).join(':');
+    if (b[2] === T.REMOVE) return b[1] + ':' + rid(new DataView(b.buffer, b.byteOffset), 18).join(':');
+    return null;
+  }
+  function decode(b) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.length);
+    const h = { version: b[0], exercise: b[1], type: b[2], family: b[3], time: unstamp(dv.getUint32(4)), length: dv.getUint16(8) };
+    if (b[2] === T.ES && b.length >= 144) {
+      let m = ''; for (let i = 0; i < 11 && b[129 + i]; i++) m += String.fromCharCode(b[129 + i]);
+      return { h, id: rid(dv, 12), force: b[18], type: [b[20], b[21], dv.getUint16(22), b[24], b[25], b[26], b[27]],
+        vel: r3f(dv, 36), pos: r3d(dv, 48), ori: r3f(dv, 72), appearance: dv.getUint32(84), drm: b[88],
+        acc: r3f(dv, 104), angvel: r3f(dv, 116), marking: m };
+    }
+    if (b[2] === T.REMOVE && b.length >= 28) return { h, origin: rid(dv, 12), target: rid(dv, 18), request: dv.getUint32(24) };
+    if (b[2] === T.FIRE && b.length >= 96) return { h, firing: rid(dv, 12), target: rid(dv, 18), event: rid(dv, 30), pos: r3d(dv, 40), vel: r3f(dv, 80), range: dv.getFloat32(92) };
+    if (b[2] === T.DET && b.length >= 104) return { h, firing: rid(dv, 12), target: rid(dv, 18), event: rid(dv, 30), pos: r3d(dv, 48), result: b[100] };
+    return { h };
+  }
+  // Fields of the Entity State PDU, for the inspector: [from, to, name].
+  const ES_FIELDS = [[0, 12, 'Header: version, exercise, type, family, timestamp, length, status'], [12, 18, 'Entity ID: site, application, entity'],
+    [18, 19, 'Force ID'], [19, 20, 'Variable parameter count'], [20, 28, 'Entity type: kind, domain, country, category, subcategory, specific, extra'],
+    [28, 36, 'Alternative entity type'], [36, 48, 'Linear velocity, m/s (3 × float32, world)'], [48, 72, 'Location, m (3 × float64, geocentric)'],
+    [72, 84, 'Orientation ψ θ φ, rad (3 × float32)'], [84, 88, 'Appearance'], [88, 89, 'Dead-reckoning algorithm'], [89, 104, 'Dead-reckoning other parameters'],
+    [104, 116, 'Linear acceleration (3 × float32)'], [116, 128, 'Angular velocity (3 × float32)'], [128, 140, 'Marking: character set + 11 characters'], [140, 144, 'Capabilities']];
+  return { T, NAMES, entityState, remove, fire, detonation, check, key, decode, ES_FIELDS, stamp, unstamp };
+})();
+
+// WGS 84 and the tangent plane at the exercise origin.
+const GEO = (() => {
+  const a = 6378137, f = 1 / 298.257223563, e2 = f * (2 - f), r = Math.PI / 180;
+  function ecef(lat, lon, h) {
+    const sl = Math.sin(lat * r), cl = Math.cos(lat * r), N = a / Math.sqrt(1 - e2 * sl * sl);
+    return [(N + h) * cl * Math.cos(lon * r), (N + h) * cl * Math.sin(lon * r), (N * (1 - e2) + h) * sl];
+  }
+  function geodetic(p) {
+    const [x, y, z] = p, lon = Math.atan2(y, x), q = Math.hypot(x, y);
+    let lat = Math.atan2(z, q * (1 - e2)), h = 0;
+    for (let i = 0; i < 5; i++) {
+      const sl = Math.sin(lat), N = a / Math.sqrt(1 - e2 * sl * sl);
+      h = q / Math.cos(lat) - N; lat = Math.atan2(z, q * (1 - e2 * N / (N + h)));
+    }
+    return [lat / r, lon / r, h];
+  }
+  function frame(lat, lon) {
+    const sl = Math.sin(lat * r), cl = Math.cos(lat * r), so = Math.sin(lon * r), co = Math.cos(lon * r);
+    const E = [-so, co, 0], N = [-sl * co, -sl * so, cl], U = [cl * co, cl * so, sl];
+    const o = ecef(lat, lon, 0);
+    return {
+      o, E, N, U,
+      toWorld: v => [o[0] + v[0] * E[0] + v[1] * N[0] + v[2] * U[0], o[1] + v[0] * E[1] + v[1] * N[1] + v[2] * U[1], o[2] + v[0] * E[2] + v[1] * N[2] + v[2] * U[2]],
+      dirToWorld: v => [v[0] * E[0] + v[1] * N[0] + v[2] * U[0], v[0] * E[1] + v[1] * N[1] + v[2] * U[1], v[0] * E[2] + v[1] * N[2] + v[2] * U[2]],
+      toLocal: p => { const d = [p[0] - o[0], p[1] - o[1], p[2] - o[2]]; return [d[0] * E[0] + d[1] * E[1] + d[2] * E[2], d[0] * N[0] + d[1] * N[1] + d[2] * N[2], d[0] * U[0] + d[1] * U[1] + d[2] * U[2]]; },
+      dirToLocal: d => [d[0] * E[0] + d[1] * E[1] + d[2] * E[2], d[0] * N[0] + d[1] * N[1] + d[2] * N[2], d[0] * U[0] + d[1] * U[1] + d[2] * U[2]],
+    };
+  }
+  // DIS orientation (ψ θ φ about the geocentric axes) of a body with this heading, pitch and roll (rad) in local NED.
+  function euler(F, heading, pitch, roll) {
+    const ch = Math.cos(heading), sh = Math.sin(heading), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
+    const ned2w = v => { const D = F.U.map(x => -x); return [0, 1, 2].map(i => v[0] * F.N[i] + v[1] * F.E[i] + v[2] * D[i]); };
+    const x = ned2w([ch * cp, sh * cp, -sp]);
+    const y = ned2w([ch * sp * sr - sh * cr, sh * sp * sr + ch * cr, cp * sr]);
+    const z = ned2w([ch * sp * cr + sh * sr, sh * sp * cr - ch * sr, cp * cr]);
+    return [Math.atan2(x[1], x[0]), Math.asin(Math.max(-1, Math.min(1, -x[2]))), Math.atan2(y[2], z[2])];
+  }
+  return { ecef, geodetic, frame, euler };
+})();
+/*codec-end*/
+
+{
+const $ = id => document.getElementById(id);
+const QS = new URLSearchParams(location.search);
+const ON_GATEWAY = location.protocol.startsWith('http') && /\/console\/?$/.test(location.pathname);
+let LIVE = !QS.has('sim') && (QS.has('gw') || ON_GATEWAY);
+const DT = 0.05, HEART = 5, POS_THRESH = 1;
+const FORCE = { 0: 'Other', 1: 'Friendly', 2: 'Opposing', 3: 'Neutral' };
+const DRM = { 1: 'Static', 2: 'DRM(F,P,W): constant velocity', 3: 'DRM(R,P,W)', 4: 'DRM(R,V,W): velocity and acceleration', 5: 'DRM(F,V,W)' };
+const DOMAIN = { 1: 'land', 2: 'air', 3: 'surface' };
+const HOSTS = { 1: '10.0.0.11', 2: '10.0.0.12', 3: '10.0.0.13' }, ROGUE = '10.0.0.66';
+// Resolved colours of the theme's custom properties (canvas cannot read light-dark()).
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+let cssCache = {};
+const css = n => cssCache[n] || (probe.style.color = `var(${n})`, cssCache[n] = getComputedStyle(probe).color);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const fmtT = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return String(m).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n0 = v => Math.round(v).toLocaleString('en-US');
+const len3 = v => Math.hypot(v[0], v[1], v[2]);
+
+let F = GEO.frame(36.6, -122.5);
+let t = 0, paused = false, speed = 1, runStart = 0;
+
+// ---------- the simulated exercise (truth) ----------
+let ents = [], seq = { 1: 1, 2: 1, 3: 1 }, liveTruth = new Map();
+const CALL = { 1: { air: 'HAWK', sea: 'SHIP', land: 'TANGO' }, 2: { air: 'BOGEY', sea: 'SKIFF', land: 'RED' }, 3: { air: 'CIV', sea: 'MERCH', land: 'TRUCK' } };
+const BOX = { 1: [1500, 13000, 5200, 14000], 2: [-13000, -1500, 5200, 14000], 3: [-4000, 4000, 6000, 14000] };
+function spawn(force, dom) {
+  const n = seq[force]++, e = { force, dom, id: [force, 1, n], host: HOSTS[force], name: CALL[force][dom] + String(n).padStart(2, '0'), sent: null, acc: [0, 0, 0] };
+  e.type = [1, dom === 'air' ? 2 : dom === 'sea' ? 3 : 1, 0, dom === 'air' ? 1 : dom === 'sea' ? 6 : 1, 1, 0, 0];
+  if (dom === 'air') Object.assign(e, { cx: rnd(-9000, 9000), cy: rnd(-9000, 9000), r: rnd(1500, 4000), v: rnd(110, 220), alt: rnd(1500, 6000), ang: rnd(0, 6.28), dir: Math.random() < .5 ? 1 : -1, drm: 4 });
+  else if (dom === 'sea') Object.assign(e, { x: rnd(-14000, 14000), y: rnd(-14000, 3500), h: rnd(0, 6.28), v: rnd(4, 14), turn: 0, drm: 2 });
+  else { const b = BOX[force]; Object.assign(e, { x: rnd(b[0], b[1]), y: rnd(b[2], b[3]), h: rnd(0, 6.28), v: rnd(5, 16), turn: 0, drm: 2, box: b }); }
+  move(e, 0);
+  ents.push(e);
+  liveTruth.set('1:' + e.id.join(':'), e);
+  return e;
+}
+function move(e, dt) {
+  if (e.dom === 'air') {
+    e.ang += e.dir * e.v / e.r * dt; e.cx += 4 * dt;
+    if (e.cx > 12000) e.cx = -12000;
+    const c = Math.cos(e.ang), s = Math.sin(e.ang);
+    e.p = [e.cx + e.r * c, e.cy + e.r * s, e.alt];
+    e.vel = [-s * e.v * e.dir, c * e.v * e.dir, 0];
+    e.acc = [-c * e.v * e.v / e.r, -s * e.v * e.v / e.r, 0];
+    e.pitch = 0; e.roll = -e.dir * Math.atan(e.v * e.v / e.r / 9.81);
+  } else {
+    if (Math.random() < dt / (e.dom === 'sea' ? 25 : 4)) e.turn = e.dom === 'sea' ? rnd(-0.01, 0.01) : (Math.random() < .4 ? 0 : rnd(-0.25, 0.25));
+    if (e.box) { // stay on the range
+      const [x0, x1, y0, y1] = e.box, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      if (e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) { const want = Math.atan2(cx - e.x, cy - e.y); let d = want - e.h; d = Math.atan2(Math.sin(d), Math.cos(d)); e.turn = Math.sign(d) * 0.3; }
+    } else if (Math.abs(e.x) > 15000 || e.y < -15000 || e.y > 4000) { const want = Math.atan2(-e.x, -5000 - e.y); let d = want - e.h; d = Math.atan2(Math.sin(d), Math.cos(d)); e.turn = Math.sign(d) * 0.02; }
+    e.h += e.turn * dt; e.x += Math.sin(e.h) * e.v * dt; e.y += Math.cos(e.h) * e.v * dt;
+    e.p = [e.x, e.y, 0]; e.vel = [Math.sin(e.h) * e.v, Math.cos(e.h) * e.v, 0];
+    e.acc = [Math.cos(e.h) * e.v * e.turn, -Math.sin(e.h) * e.v * e.turn, 0];
+    e.pitch = 0; e.roll = 0;
+  }
+}
+const dr = (s, T) => { const d = T - s.t; const q = s.drm === 4 ? 0.5 * d * d : 0; return [s.p[0] + s.v[0] * d + s.a[0] * q, s.p[1] + s.v[1] * d + s.a[1] * q, s.p[2] + s.v[2] * d + s.a[2] * q]; };
+function produce(e) {
+  if (e.sent) {
+    const g = dr(e.sent, t);
+    if (t - e.sent.t < HEART && Math.hypot(g[0] - e.p[0], g[1] - e.p[1], g[2] - e.p[2]) < POS_THRESH) return;
+  }
+  e.sent = { t, p: e.p.slice(), v: e.vel.slice(), a: e.acc.slice(), drm: e.drm };
+  const heading = Math.atan2(e.vel[0], e.vel[1]);
+  const b = DIS.entityState({ exercise: 1, t, id: e.id, force: e.force, type: e.type, vel: F.dirToWorld(e.vel), pos: F.toWorld(e.p),
+    ori: GEO.euler(F, heading, e.pitch, e.roll), drm: e.drm, acc: e.drm === 4 ? F.dirToWorld(e.acc) : [0, 0, 0], marking: e.name });
+  upstream({ b, tg: t, host: e.host });
+}
+let lostUDP = 0, offeredPDUs = 0, offeredBytes = 0, loss = 0.02;
+function upstream(p) {
+  offeredPDUs++; offeredBytes += p.b.length;
+  if (Math.random() < loss) { lostUDP++; return; }
+  ingest(p);
+}
+let nextFire = 6, nextChurn = 20, evId = 1;
+const shots = [];
+function events() {
+  if (t >= nextFire) {
+    nextFire = t + rnd(6, 12);
+    const red = ents.filter(e => e.force === 2 && e.dom !== 'air'), blue = ents.filter(e => e.force === 1);
+    if (red.length && blue.length) {
+      const s = red[Math.floor(Math.random() * red.length)];
+      let best = null, bd = 1e9;
+      for (const b of blue) { const d = Math.hypot(b.p[0] - s.p[0], b.p[1] - s.p[1]); if (d < bd) { bd = d; best = b; } }
+      if (best && bd < 16000) {
+        const ev = [2, 1, evId++], mun = [2, 1, 9000 + ev[2]], mt = [2, 2, 0, 1, 1, 0, 0];
+        const dir = [best.p[0] - s.p[0], best.p[1] - s.p[1], best.p[2] - s.p[2]], L = len3(dir) || 1, v = dir.map(x => x / L * 700);
+        upstream({ b: DIS.fire({ exercise: 1, t, firing: s.id, target: best.id, munition: mun, event: ev, pos: F.toWorld(s.p), munitionType: mt, vel: F.dirToWorld(v), range: L }), tg: t, host: s.host });
+        shots.push({ at: t + L / 700, s, target: best, ev, mun, mt, v, aim: best.p.slice() });
+      }
+    }
+  }
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const k = shots[i];
+    if (t < k.at) continue;
+    shots.splice(i, 1);
+    const hit = Math.hypot(k.target.p[0] - k.aim[0], k.target.p[1] - k.aim[1]) < 60;
+    upstream({ b: DIS.detonation({ exercise: 1, t, firing: k.s.id, target: k.target.id, munition: k.mun, event: k.ev, pos: F.toWorld(k.aim), munitionType: k.mt, vel: F.dirToWorld(k.v), result: hit ? 1 : 3 }), tg: t, host: k.s.host });
+  }
+  if (t >= nextChurn) {
+    nextChurn = t + rnd(18, 30);
+    const gone = ents.find(e => e.force === 3 && e.dom === 'sea');
+    if (gone) {
+      ents.splice(ents.indexOf(gone), 1); liveTruth.delete('1:' + gone.id.join(':'));
+      upstream({ b: DIS.remove(1, t, [3, 1, 0], gone.id, evId++), tg: t, host: gone.host });
+      spawn(3, 'sea');
+    }
+  }
+}
+function buildExercise(n) {
+  ents = []; seq = { 1: 1, 2: 1, 3: 1 }; liveTruth = new Map();
+  const mix = [[1, 'air', .07], [1, 'sea', .1], [1, 'land', .23], [2, 'air', .04], [2, 'sea', .1], [2, 'land', .24], [3, 'sea', .14], [3, 'air', .04], [3, 'land', .04]];
+  for (const [f, d, share] of mix) for (let i = 0; i < Math.max(1, Math.round(n * share)); i++) spawn(f, d);
+}
+
+// ---------- the gateway: x3dgo's admission and delivery rules ----------
+const gw = { guard: true, rate: 500, exf: false, maxEnt: 5000, hub: new Map(), src: new Map(), rej: {}, filtered: 0, datagrams: 0 };
+function srcOf(host) {
+  let s = gw.src.get(host);
+  if (!s) { s = { host, dg: 0, acc: 0, drop: 0, bad: 0, tokens: gw.rate, last: t }; gw.src.set(host, s); }
+  return s;
+}
+const rej = (why, n = 1) => { if (n > 0) gw.rej[why] = (gw.rej[why] || 0) + n; };
+function admit(host, n) {
+  const s = srcOf(host);
+  gw.datagrams += n; s.dg += n;
+  s.tokens = Math.min(gw.rate, s.tokens + (t - s.last) * gw.rate); s.last = t;
+  if (!gw.guard) return n;
+  const a = Math.min(n, Math.floor(s.tokens));
+  s.tokens -= a; s.drop += n - a; rej('rate_limited', n - a);
+  return a;
+}
+function ingest(p) { if (admit(p.host, 1)) accept(p); }
+function accept(p) {
+  const s = srcOf(p.host), b = p.b, why = DIS.check(b);
+  if (why) { rej(why); s.bad++; return; }
+  if (gw.exf && b[1] !== 1) { gw.filtered++; return; }
+  const k = DIS.key(b);
+  if (b[2] === DIS.T.ES) {
+    if (!gw.hub.has(k) && gw.hub.size >= gw.maxEnt) { rej('entity_table_full'); s.bad++; return; }
+    gw.hub.set(k, p);
+  } else if (b[2] === DIS.T.REMOVE) gw.hub.delete(k);
+  s.acc++;
+  xq.offer(p, k); nq.push(p); rec.push({ t, p, k });
+}
+// Per-browser mailbox: newest Entity State per entity, keeping its place in line; events in order.
+const xq = {
+  states: new Map(), ev: [], evh: 0, coalesced: 0,
+  offer(p, k) {
+    const ty = p.b[2];
+    if (ty === DIS.T.ES) { if (this.states.has(k)) this.coalesced++; this.states.set(k, p); }
+    else { if (ty === DIS.T.REMOVE && this.states.delete(k)) this.coalesced++; this.ev.push(p); }
+  },
+  peek() { if (this.evh < this.ev.length) return this.ev[this.evh]; const it = this.states.values().next(); return it.done ? null : it.value; },
+  pop() { if (this.evh < this.ev.length) { const p = this.ev[this.evh++]; if (this.evh > 512) { this.ev = this.ev.slice(this.evh); this.evh = 0; } return p; } const it = this.states.entries().next(); this.states.delete(it.value[0]); return it.value[1]; },
+  size() { return this.states.size + this.ev.length - this.evh; },
+  reset() { this.states.clear(); this.ev = []; this.evh = 0; },
+};
+// A plain forwarder: every PDU, in arrival order, nothing replaced.
+const nq = {
+  q: [], h: 0, dropped: 0,
+  push(p) { this.q.push(p); if (this.q.length - this.h > 300000) { this.h++; this.dropped++; } },
+  peek() { return this.h < this.q.length ? this.q[this.h] : null; },
+  pop() { const p = this.q[this.h++]; if (this.h > 4096) { this.q = this.q.slice(this.h); this.h = 0; } return p; },
+  size() { return this.q.length - this.h; },
+  reset() { this.q = []; this.h = 0; },
+};
+let linkRate = 64000, latency = 0.25;
+function mkPath(q) { return { q, budget: 0, flight: [], fh: 0, sent: 0 }; }
+const px = mkPath(xq), pn = mkPath(nq);
+function drain(path, dt) {
+  const cap = Math.max(linkRate / 8 * 0.1, 1500);
+  path.budget = Math.min(path.budget + linkRate / 8 * dt, cap);
+  for (let p = path.q.peek(); p && p.b.length + 2 <= path.budget; p = path.q.peek()) {
+    path.q.pop(); path.budget -= p.b.length + 2; path.sent += p.b.length + 2;
+    path.flight.push({ at: t + latency, p });
+  }
+}
+function arrive(path, client) {
+  while (path.fh < path.flight.length && path.flight[path.fh].at <= t) apply(client, path.flight[path.fh++].p);
+  if (path.fh > 4096) { path.flight = path.flight.slice(path.fh); path.fh = 0; }
+}
+
+// ---------- browsers: what each one knows, dead-reckoned ----------
+const mkClient = () => ({ ents: new Map() });
+let cx = mkClient(), cn = mkClient();
+function apply(c, p, quiet) {
+  const b = p.b, d = DIS.decode(b), k = DIS.key(b);
+  if (b[2] === DIS.T.ES) {
+    c.ents.set(k, { k, d, b, t: d.h.time, p: F.toLocal(d.pos), v: F.dirToLocal(d.vel), a: d.drm === 4 ? F.dirToLocal(d.acc) : [0, 0, 0], drm: d.drm, recv: t, host: p.host, rogue: d.id[0] === 66 });
+  } else if (b[2] === DIS.T.REMOVE) {
+    const was = c.ents.get(k); c.ents.delete(k);
+    if (c === cx && !quiet) log('Remove Entity', `${was ? was.d.marking : d.target.join(':')} left the exercise`, d.h.time);
+  } else if (c === cx && !quiet && (b[2] === DIS.T.FIRE || b[2] === DIS.T.DET)) {
+    const nm = id => { const e = c.ents.get('1:' + id.join(':')); return e ? e.d.marking : id.join(':'); };
+    const at = F.toLocal(d.pos);
+    if (b[2] === DIS.T.FIRE) { log('Fire', `${nm(d.firing)} fired at ${nm(d.target)}, ${(d.range / 1000).toFixed(1)} km`, d.h.time); fx.push({ kind: 'fire', from: at, to: c.ents.get('1:' + d.target.join(':')), born: t }); }
+    else { log('Detonation', `${nm(d.firing)}'s round: ${d.result === 1 ? 'entity impact on ' + nm(d.target) : 'ground impact'}`, d.h.time); fx.push({ kind: 'det', at, born: t }); }
+  }
+}
+const ageOf = (e, T) => { let d = T - e.t; d = ((d + 1800) % 3600 + 3600) % 3600 - 1800; return d; };
+function drPos(e, T) { const d = ageOf(e, T), q = e.drm === 4 ? 0.5 * d * d : 0; return [e.p[0] + e.v[0] * d + e.a[0] * q, e.p[1] + e.v[1] * d + e.a[1] * q, e.p[2] + e.v[2] * d + e.a[2] * q]; }
+
+// ---------- replay: snapshots every 5 s plus every PDU delivered ----------
+let rec = [], snaps = [], replay = null;
+function trimRec() { const cut = t - 40; let i = 0; while (i < rec.length && rec[i].t < cut) i++; if (i > 0) rec.splice(0, i); while (snaps.length && snaps[0].t < cut - 5) snaps.shift(); }
+const recx = [];
+function startReplay() {
+  if (t < 31) return;
+  const t0 = t - 30, base = [...snaps].reverse().find(s => s.t <= t0);
+  if (!base) return;
+  replay = { t0, base, log: recx.filter(r => r.t > base.t && r.t <= t).slice(), T: t0, c: null, i: 0 };
+  replay.c = { ents: new Map(base.ents) };
+  while (replay.i < replay.log.length && replay.log[replay.i].t <= t0) apply(replay.c, replay.log[replay.i++].p, true);
+  $('replaybar').classList.add('on'); $('scrub').value = 0;
+}
+function seek(T) {
+  if (T < replay.T) { replay.c = { ents: new Map(replay.base.ents) }; replay.i = 0; }
+  while (replay.i < replay.log.length && replay.log[replay.i].t <= T) apply(replay.c, replay.log[replay.i++].p, true);
+  replay.T = T;
+}
+
+// ---------- rogue sender ----------
+let rogue = false, rogueEx = 1, rogueAcc = 0, rogueSeq = 0;
+function rogueStep(dt) {
+  if (!rogue) return;
+  rogueAcc += 20000 * dt;
+  const n = Math.floor(rogueAcc); rogueAcc -= n;
+  const a = admit(ROGUE, n), s = srcOf(ROGUE);
+  const bad = Math.round(a * 0.4);
+  rej('length', Math.round(bad * .6)); rej('truncated', Math.round(bad * .3)); rej('version', bad - Math.round(bad * .6) - Math.round(bad * .3)); s.bad += bad;
+  for (let i = 0; i < a - bad; i++) {
+    const id = [66, 66, 1 + (rogueSeq++ % 3000)];
+    accept({ b: DIS.entityState({ exercise: rogueEx, t, id, force: 0, type: [1, 1, 0, 0, 0, 0, 0], vel: [0, 0, 0], pos: F.toWorld([rnd(-15000, 15000), rnd(-15000, 15000), 0]), ori: [0, 0, 0], drm: 1, marking: 'UNK' + id[2] }), tg: t, host: ROGUE });
+  }
+}
+
+// ---------- metrics ----------
+const series = [];
+let lastSample = 0, lastSecond = 0, perSec = { pdu: 0, kb: 0, use: 0 }, mark = { pdu: 0, bytes: 0, sent: 0 }, errNow = { x: 0, n: 0 };
+const pct = (a, q) => { if (!a.length) return 0; a.sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(q * a.length))]; };
+function sample() {
+  const ex = [], en = [];
+  for (const [k, e] of liveTruth) {
+    const a = cx.ents.get(k), b = cn.ents.get(k);
+    ex.push(a ? Math.hypot(...drPos(a, t).map((v, i) => v - e.p[i])) : 5000);
+    en.push(b ? Math.hypot(...drPos(b, t).map((v, i) => v - e.p[i])) : 5000);
+  }
+  errNow = { x: pct(ex, .95), n: pct(en, .95) };
+  if (t - runStart > 4) { series.push({ t, ...errNow }); if (series.length > 120) series.shift(); }
+  snaps.push({ t, ents: new Map(cx.ents) });
+}
+
+function step() {
+  t += DT;
+  if (!LIVE) {
+    for (const e of ents) { move(e, DT); produce(e); }
+    events(); rogueStep(DT);
+    drain(px, DT); drain(pn, DT);
+    const before = px.fh; arrive(px, cx); for (let i = before; i < px.fh; i++) recx.push({ t, p: px.flight[i].p });
+    arrive(pn, cn);
+    if (t - lastSample >= 0.5) { lastSample = t; sample(); trimRec(); while (recx.length && recx[0].t < t - 45) recx.shift(); }
+    if (t - lastSecond >= 1) {
+      const span = t - lastSecond; lastSecond = t;
+      perSec = { pdu: (offeredPDUs - mark.pdu) / span, kb: (offeredBytes - mark.bytes) * 8 / 1000 / span, use: Math.min(1, (px.sent - mark.sent) * 8 / span / linkRate) };
+      mark = { pdu: offeredPDUs, bytes: offeredBytes, sent: px.sent };
+    }
+  }
+  for (let i = fx.length - 1; i >= 0; i--) if (t - fx[i].born > 2.5) fx.splice(i, 1);
+  if (replay) { const T = Math.min(replay.t0 + 30, replay.T + DT); seek(T); $('scrub').value = (T - replay.t0).toFixed(1); }
+}
+
+// ---------- 3D view ----------
+const fx = [];
+const view = $('view'), glc = $('gl'), plan = $('plan'), labels = $('labels');
+let R = null;
+const toV = (p, s = 1) => new THREE.Vector3(p[0], p[2] * s, -p[1]);
+function init3D() {
+  if (!window.THREE) return false;
+  const r = new THREE.WebGLRenderer({ canvas: glc, antialias: true });
+  r.setPixelRatio(Math.min(2, devicePixelRatio));
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, 50, 400000);
+  const g = new THREE.Group(); scene.add(g);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  sea.rotation.x = -Math.PI / 2; g.add(sea);
+  const land = new THREE.Mesh(new THREE.PlaneGeometry(40000, 16000), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  land.rotation.x = -Math.PI / 2; land.position.set(0, 1, -12000); g.add(land);
+  const grid = new THREE.GridHelper(40000, 20, 0x888888, 0x888888); grid.position.y = 2; grid.material.transparent = true; grid.material.opacity = 0.25; g.add(grid);
+  const rings = [];
+  for (const km of [5, 10, 15]) {
+    const pts = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * km * 1000, 3, Math.sin(a) * km * 1000)); }
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.5 }));
+    g.add(l); rings.push(km);
+  }
+  const geo = { air: new THREE.ConeGeometry(0.55, 2.2, 3), sea: new THREE.BoxGeometry(0.9, 0.5, 2.6), land: new THREE.BoxGeometry(1.3, 0.8, 1.3) };
+  geo.air.rotateX(-Math.PI / 2); // point along -z, the heading
+  const pts = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, color: 0xaaaaaa }));
+  scene.add(pts);
+  R = { r, scene, cam, sea, land, grid, geo, meshes: new Map(), ghosts: new Map(), stalks: new Map(), trails: new Map(), pts, fxObj: [], az: 0.35, pol: 0.82, dist: 36000, target: new THREE.Vector3(0, 0, -1500) };
+  theme3D();
+  return true;
+}
+function theme3D() {
+  cssCache = {};
+  if (!R) return;
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+  R.scene.background = new THREE.Color(dark ? 0x081114 : 0xdfe8e6);
+  R.sea.material.color.set(dark ? 0x0b1a1e : 0xcfdedd);
+  R.land.material.color.set(dark ? 0x1a2620 : 0xe3e6d8);
+  R.pts.material.color.set(dark ? 0xb9c3c1 : 0x6d7775);
+  R.colors = { 0: dark ? 0xb9c3c1 : 0x6d7775, 1: dark ? 0x5aa9ff : 0x1769d1, 2: dark ? 0xff5d66 : 0xc8283a, 3: dark ? 0x3ccf91 : 0x11865a };
+  for (const [, m] of R.meshes) m.material.color.set(R.colors[m.userData.force]);
+  for (const [, m] of R.ghosts) m.material.color.set(R.colors[m.userData.force]);
+}
+const domOf = d => d.type[1] === 2 ? 'air' : d.type[1] === 3 ? 'sea' : 'land';
+function meshFor(map, e, ghost) {
+  let m = map.get(e.k);
+  if (!m) {
+    const force = e.d.force;
+    m = new THREE.Mesh(R.geo[domOf(e.d)], new THREE.MeshBasicMaterial({ color: R.colors[force], wireframe: ghost, transparent: ghost, opacity: ghost ? 0.7 : 1 }));
+    m.userData = { force, dom: domOf(e.d) };
+    R.scene.add(m); map.set(e.k, m);
+  }
+  return m;
+}
+function sync(map, alive) { for (const [k, m] of map) if (!alive.has(k)) { R.scene.remove(m); if (m.geometry && !Object.values(R.geo).includes(m.geometry)) m.geometry.dispose(); map.delete(k); } }
+let sel = null, hover = null;
+function draw3D(c, T) {
+  const w = view.clientWidth, h = view.clientHeight;
+  if (glc.width !== Math.round(w * R.r.getPixelRatio()) || glc.height !== Math.round(h * R.r.getPixelRatio())) { R.r.setSize(w, h, false); R.cam.aspect = w / h; R.cam.updateProjectionMatrix(); }
+  const { cam } = R;
+  cam.position.set(R.target.x + R.dist * Math.sin(R.pol) * Math.sin(R.az), R.target.y + R.dist * Math.cos(R.pol), R.target.z + R.dist * Math.sin(R.pol) * Math.cos(R.az));
+  cam.lookAt(R.target);
+  const alive = new Set(), stalkAlive = new Set(), rogueP = [];
+  for (const e of c.ents.values()) {
+    if (e.rogue) { const p = drPos(e, T); rogueP.push(p[0], 10, -p[1]); continue; }
+    alive.add(e.k);
+    const p = drPos(e, T), m = meshFor(R.meshes, e, false), v = toV(p);
+    m.position.copy(v);
+    const s = Math.max(60, cam.position.distanceTo(v) * 0.0075) * (e.k === sel ? 1.6 : 1);
+    m.scale.setScalar(s);
+    m.rotation.set(0, Math.atan2(-e.v[0], e.v[1]) + Math.PI, 0);
+    if (m.userData.dom === 'air') {
+      stalkAlive.add(e.k);
+      let st = R.stalks.get(e.k);
+      if (!st) { st = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0x888888, transparent: true, opacity: .5 })); R.scene.add(st); R.stalks.set(e.k, st); }
+      const a = st.geometry.attributes.position; a.setXYZ(0, v.x, v.y, v.z); a.setXYZ(1, v.x, 0, v.z); a.needsUpdate = true;
+    }
+  }
+  sync(R.meshes, alive); sync(R.stalks, stalkAlive);
+  const ga = new Set();
+  if (ghostOn && !replay) for (const e of cn.ents.values()) {
+    if (e.rogue) continue; ga.add(e.k);
+    const p = drPos(e, T), m = meshFor(R.ghosts, e, true), v = toV(p);
+    m.position.copy(v); m.scale.setScalar(Math.max(60, cam.position.distanceTo(v) * 0.0075)); m.rotation.set(0, Math.atan2(-e.v[0], e.v[1]) + Math.PI, 0);
+  }
+  sync(R.ghosts, ga);
+  R.pts.geometry.setAttribute('position', new THREE.Float32BufferAttribute(rogueP, 3));
+  for (const o of R.fxObj) R.scene.remove(o);
+  R.fxObj = [];
+  for (const f of fx) {
+    const age = t - f.born;
+    if (f.kind === 'fire' && f.to) {
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([toV(f.from).setY(f.from[2] + 40), toV(drPos(f.to, T)).setY(drPos(f.to, T)[2] + 40)]), new THREE.LineBasicMaterial({ color: R.colors[2], transparent: true, opacity: Math.max(0, 1 - age / 2.5) }));
+      R.scene.add(l); R.fxObj.push(l);
+    } else if (f.kind === 'det') {
+      const rr = 150 + age * 500, ring = new THREE.Mesh(new THREE.RingGeometry(rr * .85, rr, 40), new THREE.MeshBasicMaterial({ color: R.colors[2], transparent: true, opacity: Math.max(0, 1 - age / 2.5), side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2; ring.position.copy(toV(f.at)).setY(f.at[2] + 20); R.scene.add(ring); R.fxObj.push(ring);
+    }
+  }
+  R.r.render(R.scene, cam);
+}
+function project(p) {
+  if (planMode) { const k = planScale(); return [plan.clientWidth / 2 + (p[0] - pv.x) * k, plan.clientHeight / 2 - (p[1] - pv.y) * k, true]; }
+  const v = toV(p).project(R.cam);
+  return [(v.x + 1) / 2 * view.clientWidth, (1 - v.y) / 2 * view.clientHeight, v.z < 1];
+}
+
+// ---------- plan view ----------
+let planMode = false;
+const pv = { x: 0, y: 0, z: 1 };
+const planScale = () => Math.min(plan.clientWidth, plan.clientHeight) / 34000 * pv.z;
+function drawPlan(c, T) {
+  const w = plan.clientWidth, h = plan.clientHeight, dpr = Math.min(2, devicePixelRatio);
+  if (plan.width !== Math.round(w * dpr)) { plan.width = Math.round(w * dpr); plan.height = Math.round(h * dpr); }
+  const g = plan.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const k = planScale(), X = x => w / 2 + (x - pv.x) * k, Y = y => h / 2 - (y - pv.y) * k;
+  g.fillStyle = css('--sea'); g.fillRect(0, 0, w, h);
+  g.globalAlpha = 0.12; g.fillStyle = css('--green'); g.fillRect(X(-20000), Y(20000), 40000 * k, 15500 * k); g.globalAlpha = 1;
+  g.strokeStyle = css('--line'); g.lineWidth = 1;
+  for (let v = -20000; v <= 20000; v += 2000) { g.beginPath(); g.moveTo(X(v), Y(-20000)); g.lineTo(X(v), Y(20000)); g.moveTo(X(-20000), Y(v)); g.lineTo(X(20000), Y(v)); g.stroke(); }
+  g.strokeStyle = css('--mute'); g.fillStyle = css('--mute'); g.font = '12px IBM Plex Sans, sans-serif';
+  for (const km of [5, 10, 15]) { g.beginPath(); g.arc(X(0), Y(0), km * 1000 * k, 0, 7); g.stroke(); g.fillText(km + ' km', X(km * 1000) + 4, Y(0) - 4); }
+  g.fillText('synthetic shoreline', X(-19500), Y(4700));
+  const col = f => css(f === 1 ? '--blue' : f === 2 ? '--red' : f === 3 ? '--green' : '--grey');
+  const few = c.ents.size < 70 || pv.z > 1.8;
+  for (const e of c.ents.values()) {
+    const p = drPos(e, T), x = X(p[0]), y = Y(p[1]);
+    if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+    g.fillStyle = g.strokeStyle = col(e.d.force);
+    if (e.rogue) { g.fillRect(x - 1, y - 1, 2, 2); continue; }
+    const dom = domOf(e.d), r = e.k === sel ? 8 : 5.5;
+    g.beginPath();
+    if (dom === 'air') { g.moveTo(x, y - r); g.lineTo(x + r, y + r * .8); g.lineTo(x - r, y + r * .8); }
+    else if (dom === 'sea') { g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); }
+    else g.rect(x - r * .8, y - r * .8, r * 1.6, r * 1.6);
+    g.closePath(); g.fill();
+    const sp = Math.hypot(e.v[0], e.v[1]);
+    if (sp > 1) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + e.v[0] / sp * 16, y - e.v[1] / sp * 16); g.lineWidth = 1.5; g.stroke(); g.lineWidth = 1; }
+    if (few && e.k !== sel) { g.fillStyle = css('--ink'); g.fillText(e.d.marking, x + 8, y - 6); }
+  }
+  if (ghostOn && !replay) for (const e of cn.ents.values()) {
+    if (e.rogue) continue;
+    const p = drPos(e, T); g.strokeStyle = col(e.d.force); g.beginPath(); g.arc(X(p[0]), Y(p[1]), 6, 0, 7); g.stroke();
+  }
+  for (const f of fx) {
+    const a = Math.max(0, 1 - (t - f.born) / 2.5); g.globalAlpha = a; g.strokeStyle = css('--red');
+    if (f.kind === 'fire' && f.to) { const q = drPos(f.to, T); g.beginPath(); g.moveTo(X(f.from[0]), Y(f.from[1])); g.lineTo(X(q[0]), Y(q[1])); g.stroke(); }
+    if (f.kind === 'det') { g.beginPath(); g.arc(X(f.at[0]), Y(f.at[1]), 6 + (t - f.born) * 14, 0, 7); g.stroke(); }
+    g.globalAlpha = 1;
+  }
+}
+
+// ---------- overlay labels ----------
+const ringLbl = [5, 10, 15].map(km => { const d = document.createElement('div'); d.className = 'ov ring'; d.textContent = km + ' km'; labels.appendChild(d); return { d, p: [km * 1000 * Math.SQRT1_2, -km * 1000 * Math.SQRT1_2, 0] }; });
+const selLbl = document.createElement('div'); selLbl.className = 'ov sel'; labels.appendChild(selLbl);
+const hovLbl = document.createElement('div'); hovLbl.className = 'ov'; labels.appendChild(hovLbl);
+function place(el, p, text) {
+  if (!p) { el.style.display = 'none'; return; }
+  const [x, y, ok] = project(p);
+  if (!ok) { el.style.display = 'none'; return; }
+  el.style.display = ''; el.style.left = x + 'px'; el.style.top = y + 'px'; if (text != null) el.textContent = text;
+}
+function drawLabels(c, T) {
+  for (const r of ringLbl) place(r.d, planMode ? null : r.p);
+  const s = sel && c.ents.get(sel), hv = hover && hover !== sel && c.ents.get(hover);
+  place(selLbl, s ? drPos(s, T) : null, s ? s.d.marking : '');
+  place(hovLbl, hv ? drPos(hv, T) : null, hv ? hv.d.marking : '');
+}
+function pick(x, y, c, T) {
+  let best = null, bd = 24;
+  for (const e of c.ents.values()) {
+    if (e.rogue) continue;
+    const [px2, py2, ok] = project(drPos(e, T));
+    const d = Math.hypot(px2 - x, py2 - y);
+    if (ok && d < bd) { bd = d; best = e.k; }
+  }
+  return best;
+}
+
+// ---------- inspector ----------
+const hexEls = [];
+for (let i = 0; i < 144; i++) { const s = document.createElement('span'); s.textContent = '··'; s.dataset.i = i; hexEls.push(s); }
+$('hex').append(...hexEls);
+let hexPDU = null, fieldSel = -1;
+function fieldAt(i) { return DIS.ES_FIELDS.findIndex(([a, b]) => i >= a && i < b); }
+function showField(fi) {
+  fieldSel = fi;
+  hexEls.forEach((s, i) => s.classList.toggle('f', fi >= 0 && i >= DIS.ES_FIELDS[fi][0] && i < DIS.ES_FIELDS[fi][1]));
+  if (fi < 0 || !hexPDU) { $('field').textContent = 'Hover an octet to see its field.'; return; }
+  const [a, b, name] = DIS.ES_FIELDS[fi], d = DIS.decode(hexPDU);
+  const val = { 0: `DIS ${d.h.version}, exercise ${d.h.exercise}, ${DIS.NAMES[d.h.type]}, ${d.h.time.toFixed(3)} s past the hour, ${d.h.length} octets`, 1: d.id.join(':'), 2: FORCE[d.force], 4: d.type.join('.'),
+    6: d.vel.map(v => v.toFixed(1)).join(', '), 7: d.pos.map(v => v.toFixed(1)).join(', '), 8: d.ori.map(v => v.toFixed(4)).join(', '), 10: DRM[d.drm] || d.drm, 12: d.acc.map(v => v.toFixed(2)).join(', '), 14: JSON.stringify(d.marking) }[fi];
+  $('field').textContent = `Octets ${a}–${b - 1}: ${name}${val != null ? ' = ' + val : ''}`;
+}
+$('hex').addEventListener('mouseover', ev => { const i = ev.target.dataset && ev.target.dataset.i; if (i != null) showField(fieldAt(+i)); });
+$('hex').addEventListener('mouseleave', () => showField(-1));
+function inspector(c, T) {
+  const e = sel && c.ents.get(sel);
+  if (!e) { $('selkv').innerHTML = ''; $('selhint').textContent = 'click one in the view'; return; }
+  const d = e.d, g = GEO.geodetic(d.pos), sp = Math.hypot(...e.v), hd = (Math.atan2(e.v[0], e.v[1]) * 180 / Math.PI + 360) % 360;
+  const tr = liveTruth.get(e.k), ex = tr ? Math.hypot(...drPos(e, T).map((v, i) => v - tr.p[i])) : null;
+  const other = tr && cn.ents.get(e.k), en = other ? Math.hypot(...drPos(other, T).map((v, i) => v - tr.p[i])) : null;
+  const rows = [['Marking', d.marking], ['Entity ID', d.id.join(':')], ['Force', FORCE[d.force]], ['Type', `platform, ${DOMAIN[d.type[1]] || d.type[1]} (${d.type.join('.')})`],
+    ['Position', `${g[0].toFixed(5)}°, ${g[1].toFixed(5)}°, ${Math.round(g[2])} m`], ['Speed, heading', `${sp.toFixed(1)} m/s, ${hd.toFixed(0)}°`], ['Dead reckoning', DRM[d.drm] || d.drm],
+    ['Last PDU', `${Math.max(0, ageOf(e, T)).toFixed(1)} s old, from ${e.host}`]];
+  if (!LIVE && !replay) rows.push(['DR error now', `${ex == null ? '–' : ex.toFixed(1) + ' m'} here; ${en == null ? 'unknown' : en.toFixed(1) + ' m'} via a plain forwarder`]);
+  $('selkv').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  $('selhint').textContent = '';
+  if (e.b !== hexPDU) { hexPDU = e.b; for (let i = 0; i < 144; i++) hexEls[i].textContent = e.b[i].toString(16).padStart(2, '0'); if (fieldSel >= 0) showField(fieldSel); }
+}
+
+// ---------- panels ----------
+let logRows = [];
+function log(kind, text, ts) { logRows.unshift({ kind, text, ts }); logRows = logRows.slice(0, 40); logDirty = true; }
+let logDirty = false;
+function panels() {
+  const c = replay ? replay.c : cx;
+  $('hEnt').textContent = n0(c.ents.size);
+  $('hPdu').textContent = LIVE ? '–' : n0(perSec.pdu);
+  $('hKbps').textContent = LIVE ? '–' : n0(perSec.kb);
+  $('hUse').textContent = LIVE ? '–' : Math.round(perSec.use * 100) + '%';
+  $('hErr').textContent = LIVE ? '–' : fmtM(errNow.x);
+  $('xErr').textContent = fmtM(errNow.x); $('nErr').textContent = fmtM(errNow.n);
+  $('coal').textContent = n0(xq.coalesced) + ' states replaced before sending';
+  $('nq').textContent = n0(nq.size()) + ' PDUs waiting' + (nq.dropped ? `, ${n0(nq.dropped)} dropped at its memory cap` : '');
+  $('evq').textContent = n0(xq.ev.length - xq.evh) + ' (states waiting: ' + n0(xq.states.size) + ')';
+  $('linkrate').textContent = `${n0(perSec.kb)} kbit/s offered`;
+  const hosts = [...gw.src.values()].sort((a, b) => b.dg - a.dg);
+  $('src').innerHTML = hosts.map(s => `<tr><td class="mono">${esc(s.host)}${s.host === ROGUE ? ' (rogue)' : ''}</td><td class="r">${n0(s.dg)}</td><td class="r">${n0(s.acc)}</td><td class="r">${n0(s.drop + s.bad)}</td></tr>`).join('');
+  const rj = Object.entries(gw.rej).sort((a, b) => b[1] - a[1]), mx = Math.max(1, ...rj.map(r => r[1]));
+  $('rej').innerHTML = (rj.length ? rj : [['nothing refused', 0]]).map(([k, v]) => `<div><span>${esc(k.replace(/_/g, ' '))}</span><i style="width:${(v / mx * 100).toFixed(1)}%"></i><em>${n0(v)}</em></div>`).join('') + (gw.filtered ? `<div><span>other exercise</span><i style="width:0"></i><em>${n0(gw.filtered)}</em></div>` : '');
+  if (logDirty) { logDirty = false; $('log').innerHTML = logRows.map(r => `<li><time>${fmtT(r.ts)}</time><span>${esc(r.kind)}</span><span>${esc(r.text)}</span></li>`).join(''); }
+  chart();
+}
+const fmtM = v => v >= 5000 ? '>5 km' : v >= 1000 ? (v / 1000).toFixed(1) + ' km' : Math.round(v) + ' m';
+function chart() {
+  const svg = $('chart'), w = svg.clientWidth || 360, h = 120;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  if (series.length < 2) { svg.innerHTML = ''; return; }
+  const mx = Math.max(50, ...series.map(s => Math.min(5000, Math.max(s.x, s.n)))), t0 = series[0].t, t1 = series[series.length - 1].t;
+  const X = tt => 34 + (tt - t0) / Math.max(1, t1 - t0) * (w - 40), Y = v => h - 18 - Math.min(v, 5000) / mx * (h - 30);
+  const line = k => series.map(s => `${X(s.t).toFixed(1)},${Y(s[k]).toFixed(1)}`).join(' ');
+  svg.innerHTML = `<line x1="34" x2="${w - 6}" y1="${h - 18}" y2="${h - 18}" stroke="var(--line)"/>` +
+    `<text x="0" y="${Y(mx) + 4}" font-size="11" fill="var(--mute)">${fmtM(mx)}</text><text x="0" y="${h - 14}" font-size="11" fill="var(--mute)">0</text>` +
+    `<text x="34" y="${h - 3}" font-size="11" fill="var(--mute)">p95 position error, last ${Math.round(t1 - t0)} s</text>` +
+    `<polyline fill="none" stroke="var(--red)" stroke-width="2" stroke-dasharray="5 4" points="${line('n')}"/><polyline fill="none" stroke="var(--blue)" stroke-width="2.5" points="${line('x')}"/>`;
+}
+
+// ---------- evaluator section ----------
+const FIGS = [['275k/s', 'datagrams from one flooding host absorbed on 0.8 core; a 200-entity exercise from another host lost none'],
+  ['50', 'browsers served at about 10,000 PDUs/s each, on 0.7 core and 42 MB'], ['3.4 ms', 'median UDP-in to WebSocket-out latency with one browser (39 ms with 50)'],
+  ['0 of 10', 'slow browsers disconnected in the load test: their states coalesce in the gateway instead of queueing'], ['10 of 10', 'reference Entity State PDUs re-encoded octet for octet by the Go codec']];
+$('figs').innerHTML = FIGS.map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+const CAPS = [['Checks every datagram', 'Whole header, DIS version 5 to 7, length field equal to the octets. A datagram carrying several PDUs is split and each PDU judged alone. Go fuzz target over the decoder.'],
+  ['Limits each sending host', 'Token bucket per host, keyed by address so a new port does not reset it; bounded host and entity tables. Loopback: 2.75 million datagrams in 10 s from one host cost 0.8 core while another host\'s 12,000 all arrived.'],
+  ['Keeps thin links fresh', 'The newest Entity State per entity replaces an older one not yet sent; Fire, Detonation and Remove Entity stay in order; a small kernel send buffer keeps stale states from piling up out of reach. Modelled above, tested in Go.'],
+  ['Brings late joiners up to date', 'A new browser first receives every live entity\'s latest state.'],
+  ['Writes only when allowed', 'Browser and agent writes are off unless -allow-write; when on, they are rate-limited and checked like network PDUs. WebSocket origin allow-list.'],
+  ['Operates like a service', 'Prometheus /metrics, /sources, /stats, /entities, /healthz; recording and replay; an MCP endpoint so an agent can query the exercise.'],
+  ['Feeds X3D viewers', 'x3d.wgpu (Rust, WebGPU in WebAssembly) renders the stream through its DIS runtime; checked live in headless Chrome.']];
+$('caps').innerHTML = CAPS.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('');
+document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($(b.dataset.copy).textContent); b.textContent = 'Copied'; } catch { b.textContent = 'Select and copy'; }
+  setTimeout(() => b.textContent = 'Copy', 1500);
+}));
+
+// ---------- controls ----------
+let ghostOn = true;
+const press = (id, on) => $(id).setAttribute('aria-pressed', on ? 'true' : 'false');
+$('play').addEventListener('click', () => { paused = !paused; $('play').textContent = paused ? 'Resume' : 'Pause'; press('play', paused); });
+$('speed').addEventListener('change', e => speed = +e.target.value);
+$('rewind').addEventListener('click', startReplay);
+$('live').addEventListener('click', () => { replay = null; $('replaybar').classList.remove('on'); });
+$('scrub').addEventListener('input', e => { if (replay) { seek(replay.t0 + +e.target.value); } });
+$('v3d').addEventListener('click', () => { planMode = false; view.classList.remove('planmode'); press('v3d', 1); press('v2d', 0); });
+$('v2d').addEventListener('click', () => { planMode = true; view.classList.add('planmode'); press('v3d', 0); press('v2d', 1); });
+$('ghost').addEventListener('click', () => { ghostOn = !ghostOn; press('ghost', ghostOn); });
+$('link').addEventListener('change', e => linkRate = +e.target.value);
+$('lat').addEventListener('input', e => { latency = e.target.value / 1000; $('lato').textContent = e.target.value + ' ms'; });
+$('loss').addEventListener('input', e => { loss = e.target.value / 100; $('losso').textContent = e.target.value + '%'; });
+$('size').addEventListener('change', e => restart(+e.target.value));
+$('rogue').addEventListener('click', () => { rogue = !rogue; press('rogue', rogue); });
+$('guard').addEventListener('click', () => { gw.guard = !gw.guard; press('guard', gw.guard); $('guard').textContent = gw.guard ? 'Per-host limit on' : 'Per-host limit off'; });
+$('rate').addEventListener('input', e => { gw.rate = +e.target.value; $('rateo').textContent = n0(gw.rate) + '/s'; });
+$('exf').addEventListener('click', () => { gw.exf = !gw.exf; press('exf', gw.exf); $('exf').textContent = 'Exercise filter: ' + (gw.exf ? 'exercise 1 only' : 'off'); });
+$('rex').addEventListener('click', () => { rogueEx = rogueEx === 1 ? 9 : 1; press('rex', rogueEx === 9); });
+function restart(n) {
+  xq.reset(); nq.reset(); px.flight = []; px.fh = 0; pn.flight = []; pn.fh = 0; cx = mkClient(); cn = mkClient(); gw.hub.clear(); series.length = 0; snaps = []; rec = []; recx.length = 0; replay = null; sel = null;
+  $('replaybar').classList.remove('on');
+  runStart = t; buildExercise(n); autoSelect();
+}
+function autoSelect() { const e = ents.find(x => x.dom === 'air' && x.force === 1); if (e) sel = '1:' + e.id.join(':'); }
+// orbit, zoom, pan, pick
+let drag = null;
+view.addEventListener('pointerdown', e => { if (e.target.closest('button,input,select')) return; drag = { x: e.clientX, y: e.clientY, moved: 0 }; view.setPointerCapture(e.pointerId); });
+view.addEventListener('pointermove', e => {
+  const rc = view.getBoundingClientRect(), c = replay ? replay.c : cx, T = replay ? replay.T : t;
+  if (!drag) { hover = pick(e.clientX - rc.left, e.clientY - rc.top, c, T); return; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+  if (planMode) { const k = planScale(); pv.x -= dx / k; pv.y += dy / k; }
+  else if (R) { R.az -= dx * 0.005; R.pol = Math.min(1.45, Math.max(0.12, R.pol - dy * 0.005)); }
+});
+view.addEventListener('pointerup', e => {
+  if (drag && drag.moved < 6) { const rc = view.getBoundingClientRect(), c = replay ? replay.c : cx; sel = pick(e.clientX - rc.left, e.clientY - rc.top, c, replay ? replay.T : t); hexPDU = null; }
+  drag = null;
+});
+view.addEventListener('wheel', e => { e.preventDefault(); const f = Math.exp(e.deltaY * 0.001); if (planMode) pv.z = Math.min(8, Math.max(0.5, pv.z / f)); else if (R) R.dist = Math.min(120000, Math.max(3000, R.dist * f)); }, { passive: false });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme3D);
+new MutationObserver(theme3D).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+// ---------- live mode: any x3dgo disgw, named in the bar (?gw=...), or this page served at /console ----------
+// parseGateway turns what the user typed into the gateway's WebSocket and HTTP addresses.
+function parseGateway(text) {
+  let s = String(text || '').trim();
+  if (!s) throw new Error('Enter the gateway address, for example wss://gateway.example.org/ws.');
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = (location.protocol === 'https:' ? 'wss://' : 'ws://') + s;
+  let u;
+  try { u = new URL(s); } catch { throw new Error('That is not an address: ' + text); }
+  if (u.protocol === 'http:') u.protocol = 'ws:'; else if (u.protocol === 'https:') u.protocol = 'wss:';
+  if (u.protocol !== 'ws:' && u.protocol !== 'wss:') throw new Error('Use a wss://, ws://, https:// or http:// address.');
+  const path = u.pathname.replace(/\/+$/, '').replace(/\/(ws|console)$/, '');
+  const secure = u.protocol === 'wss:';
+  return { ws: u.protocol + '//' + u.host + path + '/ws', http: (secure ? 'https:' : 'http:') + '//' + u.host + path + '/', host: u.host, secure,
+    loopback: /^(localhost|127(\.\d+){3}|\[::1\])$/i.test(u.hostname) };
+}
+const note = (html, bad) => { const n = $('gwnote'); n.hidden = !html; n.innerHTML = html || ''; n.classList.toggle('bad', !!bad); };
+const setMode = (text, cls) => { $('mode').querySelector('span').textContent = text; $('mode').className = 'pill' + (cls ? ' ' + cls : ''); };
+const PAGE_HOST = esc(location.host || 'this page');
+const TLS_HELP = `Put TLS in front of the gateway (a reverse proxy such as Caddy or nginx with a certificate, or a tunnel such as Cloudflare Tunnel or Tailscale Funnel) and connect to its <code>wss://</code> address. The README in this folder has the steps.`;
+function goLive(gwText) {
+  let G;
+  try { G = parseGateway(gwText); } catch (e) { setMode('Simulated exercise, in this page'); note(esc(e.message), true); return false; }
+  if (location.protocol === 'https:' && !G.secure && !G.loopback) {
+    note(`This page was loaded over https, so the browser will not open an unencrypted <code>${esc(G.ws)}</code> connection (mixed content). ${TLS_HELP} Or open this page over http, or from the gateway itself at <code>${esc(G.http)}console</code>.`, true);
+    setMode('Simulated exercise, in this page');
+    return false;
+  }
+  for (const e of ents) liveTruth.delete('1:' + e.id.join(':'));
+  ents = [];
+  $('gwurl').value = gwText; $('simbtn').hidden = false;
+  document.querySelectorAll('aside .row').forEach(r => r.style.display = 'none');
+  $('ghost').style.display = 'none'; ghostOn = false;
+  document.querySelector('.duo').style.display = 'none'; $('chart').style.display = 'none';
+  if (location.protocol === 'https:' && !G.secure) note(`Connecting from https to a gateway on this computer. Chrome and Edge may ask to let ${PAGE_HOST} reach devices on your local network: allow it. Safari refuses; use <code>wss://</code> there.`);
+  let framed = false, tries = 0, opened = false, timer = 0;
+  const connect = () => {
+    setMode('Connecting to ' + G.host + '…', 'wait');
+    let ws;
+    try { ws = new WebSocket(G.ws); } catch (e) { setMode('Blocked: ' + G.host, 'off'); note(`The browser refused to open <code>${esc(G.ws)}</code>: ${esc(e.message)} ${TLS_HELP}`, true); return; }
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => { tries = 0; opened = true; setMode('Live: ' + G.host); note(''); };
+    ws.onmessage = m => {
+      const all = new Uint8Array(m.data);
+      for (let o = 0; o + 12 <= all.length;) {
+        const n = (all[o + 8] << 8) | all[o + 9]; if (n < 12 || o + n > all.length) break;
+        const b = all.slice(o, o + n); o += n;
+        if (!framed && b[2] === DIS.T.ES) { const g = GEO.geodetic(DIS.decode(b).pos); F = GEO.frame(Math.round(g[0] * 100) / 100, Math.round(g[1] * 100) / 100); framed = true; }
+        if (framed) { apply(cx, { b, host: 'gateway' }); recx.push({ t, p: { b, host: 'gateway' } }); if (!sel && b[2] === DIS.T.ES) sel = DIS.key(b); }
+      }
+    };
+    ws.onclose = ev => {
+      const wait = Math.min(30, 2 ** Math.min(tries++, 5));
+      setMode(`Disconnected from ${G.host}; retrying in ${wait} s`, 'off');
+      if (!opened) note(`Could not open <code>${esc(G.ws)}</code>. Check that x3dgo disgw is running and reachable at that address, that it was started with <code>-origin ${PAGE_HOST}</code> (it refuses pages from other sites otherwise), and, for <code>wss://</code>, that its certificate is trusted by this browser.${ev && ev.code ? ' Close code ' + ev.code + '.' : ''}`, true);
+      clearTimeout(timer); timer = setTimeout(connect, wait * 1000);
+    };
+  };
+  connect();
+  const poll = async () => {
+    try {
+      const [st, so] = await Promise.all([fetch(G.http + 'stats').then(r => r.json()), fetch(G.http + 'sources').then(r => r.json())]);
+      gw.rej = st.rejected_by || {}; gw.filtered = st.filtered_exercise || 0;
+      gw.src = new Map(so.map(s => [s.host, { host: s.host, dg: s.datagrams, acc: s.pdus, drop: s.rate_dropped, bad: s.rejected }]));
+      xq.coalesced = st.coalesced || 0;
+    } catch { /* the gateway may be older than /sources, or the proxy may only pass /ws */ }
+  };
+  poll(); setInterval(poll, 2000);
+  return true;
+}
+const LAST_KEY = 'x3dgo-dis-console:gateway';
+const remember = v => { try { localStorage.setItem(LAST_KEY, v); } catch { /* storage may be off */ } };
+$('gwbar').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const v = $('gwurl').value.trim();
+  try { parseGateway(v); } catch (e) { note(esc(e.message), true); return; }
+  remember(v);
+  const q = new URLSearchParams(); q.set('gw', v);
+  location.search = q.toString();
+});
+$('simbtn').addEventListener('click', () => { location.href = location.pathname + (ON_GATEWAY ? '?sim' : ''); });
+
+// ---------- loop ----------
+const have3D = init3D();
+if (!have3D) { planMode = true; view.classList.add('planmode'); $('v3d').disabled = true; press('v3d', 0); press('v2d', 1); }
+let live = false;
+if (LIVE) LIVE = live = goLive(QS.get('gw') || location.host + location.pathname.replace(/console\/?$/, ''));
+if (!live) {
+  buildExercise(150); autoSelect();
+  try { const v = QS.get('gw') || localStorage.getItem(LAST_KEY); if (v) $('gwurl').value = v; } catch { /* storage may be off */ }
+}
+if (ON_GATEWAY && !LIVE) $('simbtn').hidden = true;
+let last = performance.now(), acc = 0, lastPanel = 0, lastInsp = 0;
+function frame(now) {
+  const real = Math.min(0.25, (now - last) / 1000); last = now;
+  if (!paused) { acc += real * speed; while (acc >= DT) { step(); acc -= DT; } }
+  if (LIVE && !paused) { t = Date.now() / 1000 % 3600; if (t - lastSample >= 5 || t < lastSample) { lastSample = t; snaps.push({ t, ents: new Map(cx.ents) }); if (snaps.length > 10) snaps.shift(); while (recx.length && recx[0].t < t - 45) recx.shift(); } }
+  const c = replay ? replay.c : cx, T = replay ? replay.T : t + (paused ? 0 : acc);
+  if (planMode) drawPlan(c, T); else if (R) draw3D(c, T);
+  drawLabels(c, T);
+  $('clock').textContent = replay ? '−' + (t - replay.T).toFixed(1) + ' s' : fmtT(t);
+  if (replay) $('scrubo').textContent = (replay.T - replay.t0 - 30).toFixed(1) + ' s';
+  if (now - lastPanel > 500) { lastPanel = now; panels(); }
+  if (now - lastInsp > 200) { lastInsp = now; inspector(c, T); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__console = { get t() { return t; }, get ents() { return cx.ents.size; }, get err() { return errNow; }, select: k => { sel = k; }, gw, xq, nq };
+}
+
+</script>
+</body>
+</html>
